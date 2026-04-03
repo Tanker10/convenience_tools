@@ -15,6 +15,17 @@ CONFIG_KEY_LAST_DEVICE_NAME = "last_device_name"
 CONFIG_KEY_LANGUAGES = "languages"
 CONFIG_KEY_LABEL = "label"
 CONFIG_KEY_VALUE = "value"
+CONFIG_KEY_ATTENTION_BACKEND_CACHE = "attention_backend_cache"
+CONFIG_KEY_BACKEND = "backend"
+CONFIG_KEY_REASON = "reason"
+CONFIG_KEY_RUNTIME_FINGERPRINT = "runtime_fingerprint"
+CONFIG_KEY_PYTHON_VERSION = "python_version"
+CONFIG_KEY_TORCH_VERSION = "torch_version"
+CONFIG_KEY_CUDA_VERSION = "cuda_version"
+CONFIG_KEY_FLASH_ATTN_VERSION = "flash_attn_version"
+
+ATTENTION_BACKEND_SDPA = "sdpa"
+ATTENTION_BACKEND_FLASH_2 = "flash_attention_2"
 
 DEFAULT_LANGUAGE_OPTIONS = [
     {CONFIG_KEY_LABEL: "🌐 Auto Detect", CONFIG_KEY_VALUE: None},
@@ -30,6 +41,7 @@ DEFAULT_LANGUAGE_OPTIONS = [
 CONFIG_DEFAULTS = {
     CONFIG_KEY_LAST_DEVICE_NAME: None,
     CONFIG_KEY_LANGUAGES: DEFAULT_LANGUAGE_OPTIONS,
+    CONFIG_KEY_ATTENTION_BACKEND_CACHE: None,
 }
 
 STATUS_TEMPLATE = "Status: {}"
@@ -43,6 +55,7 @@ STATUS_RECORDING = "Recording..."
 STATUS_PROCESSING = "Processing via Qwen3-ASR..."
 STATUS_ERROR = "Error"
 STATUS_ERROR_NO_MICROPHONE_SELECTED = "Error - No microphone selected"
+STATUS_ENGINE_LOADING = "Loading AI Engine..."
 
 STATUS_DONE_TEMPLATE = "Done ({:.2f}s | {:.2f} words/sec)"
 STATUS_SAVED_TEMPLATE = "Saved to {}"
@@ -59,6 +72,7 @@ PLACEHOLDER_TRANSCRIPTION = "Transcription will appear here..."
 CHECKBOX_HIGH_QUALITY = "High Quality Mode (Beam Search - Slower but more accurate)"
 
 BUTTON_START_RECORDING = "Start Recording"
+BUTTON_LOADING_ENGINE = "Loading AI Engine..."
 BUTTON_STOP_AND_TRANSCRIBE = "Stop & Transcribe"
 BUTTON_TRANSCRIBING = "Transcribing..."
 BUTTON_COPY_TRANSCRIPT = "Copy Transcript"

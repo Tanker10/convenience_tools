@@ -1,9 +1,11 @@
 import ctypes
+import math
 import os
 
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
+from scipy.signal import resample_poly
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
@@ -27,6 +29,7 @@ from utils.constants import (
     APP_ID,
     APP_TITLE,
     ASSETS_DIR_NAME,
+    BUTTON_LOADING_ENGINE,
     BUTTON_CONTINUE_PLAYBACK,
     BUTTON_COPY_TRANSCRIPT,
     BUTTON_PAUSE_PLAYBACK,
@@ -62,6 +65,7 @@ from utils.constants import (
     STATUS_DONE_TEMPLATE,
     STATUS_ERROR,
     STATUS_ERROR_NO_MICROPHONE_SELECTED,
+    STATUS_ENGINE_LOADING,
     STATUS_PLAYBACK_ERROR_TEMPLATE,
     STATUS_PLAYBACK_FINISHED,
     STATUS_PLAYBACK_PAUSED,
@@ -96,9 +100,11 @@ class ASRApp(QMainWindow):
         self.export_dir = os.path.join(self.app_dir, EXPORT_DIR_NAME)
         self.assets_dir = os.path.join(self.app_dir, ASSETS_DIR_NAME)
         self.sample_rate = SAMPLE_RATE
+        self.input_sample_rate = SAMPLE_RATE
         self.stream = None
         self.is_recording = False
         self.audio_frames = []
+        self.model_ready = False
 
         self.ensure_directories()
         self.config = load_config(self.config_file)
@@ -107,11 +113,12 @@ class ASRApp(QMainWindow):
             rewind_seconds=PLAYBACK_CONTINUE_REWIND_SECONDS,
             emit_finished_signal=self.playback_finished_signal.emit,
         )
-        self.worker = TranscriptionWorker()
+        self.worker = TranscriptionWorker(config_file=self.config_file)
 
         self.worker.finished_signal.connect(self.on_transcription_finished)
         self.worker.error_signal.connect(self.on_error)
         self.worker.loading_signal.connect(self.on_loading_status)
+        self.worker.ready_signal.connect(self.on_model_ready)
         self.playback_finished_signal.connect(self.on_playback_finished)
 
         self.init_ui()
@@ -158,10 +165,36 @@ class ASRApp(QMainWindow):
     def populate_input_devices(self):
         try:
             devices = sd.query_devices()
+            hostapis = sd.query_hostapis()
             default_input = sd.default.device[0]
-            for i, device in enumerate(devices):
-                if device["max_input_channels"] <= 0:
-                    continue
+            input_devices = [
+                (i, device, hostapis[device["hostapi"]]["name"])
+                for i, device in enumerate(devices)
+                if device["max_input_channels"] > 0
+            ]
+
+            preferred_hostapis = (
+                "Windows WASAPI",
+                "Windows DirectSound",
+                "MME",
+                "Windows WDM-KS",
+            )
+
+            selected_devices = []
+            for hostapi_name in preferred_hostapis:
+                matching_devices = [
+                    (i, device)
+                    for i, device, api_name in input_devices
+                    if api_name == hostapi_name
+                ]
+                if matching_devices:
+                    selected_devices = matching_devices
+                    break
+
+            if not selected_devices:
+                selected_devices = [(i, device) for i, device, _ in input_devices]
+
+            for i, device in selected_devices:
                 name = device["name"]
                 if i == default_input:
                     name += MICROPHONE_DEFAULT_SUFFIX
@@ -174,6 +207,30 @@ class ASRApp(QMainWindow):
         self.lang_combo.clear()
         for entry in self.config.get(CONFIG_KEY_LANGUAGES, []):
             self.lang_combo.addItem(entry["label"], entry.get("value"))
+
+    def selected_input_sample_rate(self):
+        device_idx = self.device_combo.currentData()
+        if device_idx is None:
+            return self.sample_rate
+
+        device_info = sd.query_devices(device_idx)
+        default_sample_rate = device_info.get(
+            "default_samplerate", self.sample_rate)
+        return int(round(default_sample_rate)) or self.sample_rate
+
+    def normalize_recorded_audio(self):
+        audio_data = np.concatenate(
+            self.audio_frames, axis=0).flatten().astype(np.float32, copy=False)
+
+        if self.input_sample_rate == self.sample_rate:
+            return audio_data
+
+        common_divisor = math.gcd(self.sample_rate, self.input_sample_rate)
+        return resample_poly(
+            audio_data,
+            self.sample_rate // common_divisor,
+            self.input_sample_rate // common_divisor,
+        ).astype(np.float32, copy=False)
 
     def init_ui(self):
         central_widget = QWidget()
@@ -238,6 +295,9 @@ class ASRApp(QMainWindow):
         layout.addLayout(actions_layout)
         central_widget.setLayout(layout)
         self.setCentralWidget(central_widget)
+        self.set_record_button(BUTTON_LOADING_ENGINE,
+                               RECORD_BUTTON_STYLE_BUSY, enabled=False)
+        self.set_status(STATUS_ENGINE_LOADING)
         self.update_playback_controls()
 
     def update_playback_controls(self):
@@ -278,6 +338,10 @@ class ASRApp(QMainWindow):
             self.start_recording()
 
     def start_recording(self):
+        if not self.model_ready:
+            self.set_status(STATUS_ENGINE_LOADING)
+            return
+
         self.playback.close()
         self.reset_recording_output()
 
@@ -290,8 +354,9 @@ class ASRApp(QMainWindow):
         save_config(self.config_file, self.config)
 
         try:
+            self.input_sample_rate = self.selected_input_sample_rate()
             self.stream = sd.InputStream(
-                samplerate=self.sample_rate,
+                samplerate=self.input_sample_rate,
                 device=device_idx,
                 channels=1,
                 dtype="float32",
@@ -319,8 +384,7 @@ class ASRApp(QMainWindow):
             self.on_error(ERROR_NO_AUDIO_RECORDED)
             return
 
-        audio_data = np.concatenate(
-            self.audio_frames, axis=0).flatten().astype(np.float32, copy=False)
+        audio_data = self.normalize_recorded_audio()
         self.playback.set_audio(audio_data)
         self.update_playback_controls()
 
@@ -381,6 +445,13 @@ class ASRApp(QMainWindow):
     def on_loading_status(self, message):
         self.set_status(message)
 
+    def on_model_ready(self):
+        self.model_ready = True
+        if not self.is_recording:
+            self.set_record_button(BUTTON_START_RECORDING,
+                                   RECORD_BUTTON_STYLE_DEFAULT)
+        self.set_status(STATUS_READY)
+
     def on_transcription_finished(self, text, duration):
         self.text_area.setPlainText(text)
         self.set_record_button(BUTTON_START_RECORDING,
@@ -395,8 +466,12 @@ class ASRApp(QMainWindow):
 
     def on_error(self, error_msg):
         self.text_area.setPlainText(ERROR_TEXT_TEMPLATE.format(error_msg))
-        self.set_record_button(BUTTON_START_RECORDING,
-                               RECORD_BUTTON_STYLE_DEFAULT)
+        if self.model_ready:
+            self.set_record_button(BUTTON_START_RECORDING,
+                                   RECORD_BUTTON_STYLE_DEFAULT)
+        else:
+            self.set_record_button(BUTTON_LOADING_ENGINE,
+                                   RECORD_BUTTON_STYLE_BUSY, enabled=False)
         self.set_status(STATUS_ERROR)
         self.update_playback_controls()
 

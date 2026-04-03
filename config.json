@@ -1,5 +1,5 @@
 {
-  "last_device_name": null,
+  "last_device_name": "null",
   "languages": [
     {
       "label": "🌐 Auto Detect",
@@ -33,5 +33,15 @@
       "label": "🇫🇷 Français",
       "value": "French"
     }
-  ]
+  ],
+  "attention_backend_cache": {
+    "backend": "sdpa",
+    "runtime_fingerprint": {
+      "python_version": "3.12.12",
+      "torch_version": "2.11.0+cu130",
+      "cuda_version": "13.0",
+      "flash_attn_version": "2.8.3"
+    },
+    "reason": "DLL load failed while importing flash_attn_2_cuda: The specified procedure could not be found."
+  }
 }
