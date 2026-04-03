@@ -1,0 +1,1 @@
+Put the icon you'd like to use here, under the name icon.ico

@@ -1,0 +1,4 @@
+/uv.lock
+/tests
+__pycache__/
+*.pyc

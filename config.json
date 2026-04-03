@@ -1,0 +1,37 @@
+{
+  "last_device_name": "CABLE Output (VB-Audio Virtual ",
+  "languages": [
+    {
+      "label": "🌐 Auto Detect",
+      "value": null
+    },
+    {
+      "label": "🇺🇸 English",
+      "value": "English"
+    },
+    {
+      "label": "🇩🇪 Deutsch",
+      "value": "German"
+    },
+    {
+      "label": "🇨🇳 中文",
+      "value": "Chinese"
+    },
+    {
+      "label": "🇷🇺 Русский",
+      "value": "Russian"
+    },
+    {
+      "label": "🇯🇵 日本語",
+      "value": "Japanese"
+    },
+    {
+      "label": "🇪🇸 Español",
+      "value": "Spanish"
+    },
+    {
+      "label": "🇫🇷 Français",
+      "value": "French"
+    }
+  ]
+}
